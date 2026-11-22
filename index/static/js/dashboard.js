@@ -134,6 +134,14 @@ function _escHtml(s) {
   return div.innerHTML;
 }
 
+// Igual que _escHtml pero para el VALOR de un atributo (title="...", alt="..."):
+// _escHtml no escapa comillas, y una " o ' dentro del texto cierra el atributo.
+function _escAttr(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 // Deja el botón con spinner mientras corre la acción y lo devuelve a como
 // estaba al terminar, pase lo que pase. El restaurar va en el finally a
 // propósito: si falla la petición, el botón tiene que volver a servir; y si
@@ -2522,7 +2530,7 @@ function _renderResultadosChecklist(lista) {
             ? `<div class="tbl-actions">
                  <button type="button" class="tbl-btn info" title="Detalle del checklist" onclick="verChecklistDetalle(${d.ultimo_checklist_id})"><i class="fas fa-eye"></i></button>
                  <button type="button" class="tbl-btn edit" title="Editar checklist" onclick="editarChecklistDirecto(${d.ultimo_checklist_id})"><i class="fas fa-edit"></i></button>
-                 <button type="button" class="tbl-btn info" title="Historial de checklists" onclick='verHistorialChecklistDispositivo(${d.id}, ${JSON.stringify(d.serial)})'><i class="fas fa-history"></i></button>
+                 <button type="button" class="tbl-btn info" title="Historial de checklists" onclick="verHistorialChecklistDispositivo(${Number(d.id)})"><i class="fas fa-history"></i></button>
                </div>`
             : `<button type="button" class="btn-create" onclick="seleccionarDispositivoChecklist(${d.id})"><i class="fas fa-plus"></i> Ingresar checklist</button>`}
         </div>
@@ -2902,6 +2910,12 @@ async function editarChecklistDirecto(id) {
 }
 
 async function verHistorialChecklistDispositivo(dispositivoId, serial) {
+  // El botón manda solo el id (ver _buscarReq): el serial se toma de los
+  // resultados ya cargados, igual que en seleccionarDispositivoChecklist.
+  if (serial === undefined) {
+    const d = _chkResultadosData.find(x => Number(x.id) === Number(dispositivoId));
+    serial = d ? d.serial : '';
+  }
   closeModal('modalChecklistResultados');
   document.getElementById('chkHistDispSub').textContent = `Serial ${serial}`;
   const body = document.getElementById('chkHistDispBody');
@@ -4337,7 +4351,7 @@ function _renderEquiposAdmin() {
               : ''}
             <button class="tbl-btn edit" title="Ver detalles y accesorios"
                     onclick='abrirDetalleEquipo(${e.id_equipo})'><i class="fas fa-boxes-packing"></i></button>
-            <button class="tbl-btn info" title="Ver historial" onclick='abrirHistorialEquipoModal(${e.id_equipo}, ${JSON.stringify(e.nombre)})'><i class="fas fa-history"></i></button>
+            <button class="tbl-btn info" title="Ver historial" onclick="abrirHistorialEquipoModal(${Number(e.id_equipo)})"><i class="fas fa-history"></i></button>
             <button class="tbl-btn edit" title="Editar" onclick="openEquipoModal(${e.id_equipo})"><i class="fas fa-edit"></i></button>
             <button class="tbl-btn del"  title="Eliminar" onclick="eliminarEquipoAdmin(${e.id_equipo})"><i class="fas fa-trash-alt"></i></button>
           </div>
@@ -4434,6 +4448,12 @@ async function confirmarDevolucionEquipo() {
 let _historialEquipoData = [];
 
 async function abrirHistorialEquipoModal(idEquipo, nombreEquipo) {
+  // El botón manda solo el id (ver _buscarReq): el nombre se toma del equipo
+  // ya cargado, igual que en abrirDevolucionEquipo.
+  if (nombreEquipo === undefined) {
+    const eq = equiposAdminData.find(x => Number(x.id_equipo) === Number(idEquipo));
+    nombreEquipo = eq ? eq.nombre : '';
+  }
   let overlay = document.getElementById('modalHistorialEquipo');
   if (!overlay) {
     overlay = document.createElement('div');
@@ -4463,7 +4483,7 @@ async function abrirHistorialEquipoModal(idEquipo, nombreEquipo) {
 
   overlay.style.display = 'flex';
   document.getElementById('historialEquipoTitulo').innerHTML =
-    `<i class="fas fa-history" style="margin-right:8px"></i>Historial de préstamos — ${nombreEquipo}`;
+    `<i class="fas fa-history" style="margin-right:8px"></i>Historial de préstamos — ${_escHtml(nombreEquipo)}`;
   document.getElementById('historialEquipoBuscar').value = '';
   const body = document.getElementById('historialEquipoBody');
   body.innerHTML = `<div class="empty-state"><i class="fas fa-spinner fa-spin"></i><p>Cargando historial...</p></div>`;
@@ -5710,15 +5730,18 @@ async function usrLoadPage(p = 1) {
   if (!results.length) {
     tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:30px;color:var(--text-light)">Sin resultados</td></tr>`;
   } else {
+    // Los data-* van escapados con _escAttr: de aquí leen Ver detalle, Editar
+    // y Eliminar (row.dataset devuelve el texto original, sin los &quot;).
+    // Sin escapar, un nombre con comillas cortaba el atributo.
     tbody.innerHTML = results.map(u => `
-      <tr data-id="${u.id}" data-cedula="${u.cedula}" data-nombre="${u.nombre}"
-          data-cargo-id="${u.cargo_id || ''}" data-co-id="${u.co_id || ''}"
-          data-correo="${u.correo || ''}" data-tipo="${u.tipo_usuario_id || ''}" data-tipo-nombre="${u.tipo_usuario || ''}"
-          data-cargo-nombre="${u.cargo || ''}" data-co-nombre="${u.co || ''}" data-fecha="${u.fecha || ''}">
-        <td>${u.cedula}</td>
-        <td>${u.nombre}</td>
-        <td>${u.cargo || '—'}</td>
-        <td>${u.co || '—'}</td>
+      <tr data-id="${_escAttr(u.id)}" data-cedula="${_escAttr(u.cedula)}" data-nombre="${_escAttr(u.nombre)}"
+          data-cargo-id="${_escAttr(u.cargo_id || '')}" data-co-id="${_escAttr(u.co_id || '')}"
+          data-correo="${_escAttr(u.correo || '')}" data-tipo="${_escAttr(u.tipo_usuario_id || '')}" data-tipo-nombre="${_escAttr(u.tipo_usuario || '')}"
+          data-cargo-nombre="${_escAttr(u.cargo || '')}" data-co-nombre="${_escAttr(u.co || '')}" data-fecha="${_escAttr(u.fecha || '')}">
+        <td>${_escHtml(u.cedula)}</td>
+        <td>${_escHtml(u.nombre)}</td>
+        <td>${_escHtml(u.cargo || '—')}</td>
+        <td>${_escHtml(u.co || '—')}</td>
         <!-- Correo / Fecha de creación / Tipo de usuario: se ocultaron de la
              tabla — se siguen guardando y cargando igual, solo se ven ahora
              en el botón "Ver detalle" (ojito). -->
@@ -5726,7 +5749,7 @@ async function usrLoadPage(p = 1) {
           <div style="display:flex;gap:6px;">
             <button class="tbl-btn info" title="Ver detalle" onclick="verUsuarioDetalle(${u.id})"><i class="fas fa-eye"></i></button>
             <button class="tbl-btn edit" title="Editar" onclick="openUsuarioEdit(${u.id})"><i class="fas fa-edit"></i></button>
-            <button class="tbl-btn del"  title="Eliminar" onclick="deleteUsuario(${u.id},'${u.nombre}')"><i class="fas fa-trash-alt"></i></button>
+            <button class="tbl-btn del"  title="Eliminar" onclick="deleteUsuario(${Number(u.id)})"><i class="fas fa-trash-alt"></i></button>
           </div>
         </td>
       </tr>`).join('');
@@ -5894,9 +5917,15 @@ async function saveUsuario() {
 }
 
 function deleteUsuario(id, nombre) {
+  // El botón manda solo el id: el nombre se lee de la fila, igual que en
+  // verUsuarioDetalle y openUsuarioEdit.
+  if (nombre === undefined) {
+    const row = document.querySelector(`#usr-tbody tr[data-id="${id}"]`);
+    nombre = row ? row.dataset.nombre : '';
+  }
   document.getElementById('confirmSub').textContent = `Usuario "${nombre}"`;
   document.getElementById('confirmBody').innerHTML   =
-    `Eliminarás permanentemente el acceso del usuario <strong>${nombre}</strong>.`;
+    `Eliminarás permanentemente el acceso del usuario <strong>${_escHtml(nombre)}</strong>.`;
   document.getElementById('btnConfirmDel').onclick = async () => {
     const res = await apiFetch(API_USR.eliminar(id), 'POST', {});
     if (!res.ok) { showNotif('Error', res.error || 'No se pudo eliminar', 'error'); return; }
@@ -5993,24 +6022,25 @@ function renderReqActivos() {
         <td>${_reqEstadoBadge(r.estado)}</td>
         <td style="text-align:center">
           ${r.tiene_adjunto
-            ? `<button class="tbl-btn info" title="Ver adjunto: ${r.nombre_adjunto}"
-                onclick='verAdjuntoReq(${JSON.stringify(r.nombre_adjunto)}, ${JSON.stringify(r.url_adjunto)})'>
+            ? `<button class="tbl-btn info" title="Ver adjunto: ${_escAttr(r.nombre_adjunto)}"
+                onclick="verAdjuntoReqDe(${Number(r.id)}, 'activos')">
                 <i class="fas fa-paperclip"></i>
               </button>`
             : `<span style="color:var(--text-light)">—</span>`
           }
         </td>
         <td>
+          <!-- Solo el id en los onclick, nunca el objeto: ver _buscarReq. -->
           <div class="tbl-actions">
             <button class="tbl-btn info"    title="Ver detalle" onclick="verReq(${r.id})"><i class="fas fa-eye"></i></button>
             <button class="tbl-btn assign"  title="Reasignar"
-              onclick='openAsignarReqModal(${JSON.stringify(r)}, "misreq")'><i class="fas fa-random"></i></button>
+              onclick="openAsignarReqModal(${Number(r.id)}, 'misreq')"><i class="fas fa-random"></i></button>
             <button class="tbl-btn plan"    title="Plan de acción"
-              onclick='openPlanReqModal(${JSON.stringify(r)})'><i class="fas fa-tasks"></i></button>
+              onclick="openPlanReqModal(${Number(r.id)})"><i class="fas fa-tasks"></i></button>
             <button class="tbl-btn success" title="Solucionar"
-              onclick='openSolucionarReqModal(${JSON.stringify(r)})'><i class="fas fa-check-circle"></i></button>
+              onclick="openSolucionarReqModal(${Number(r.id)})"><i class="fas fa-check-circle"></i></button>
             <button class="tbl-btn del" title="Rechazar"
-              onclick='openRechazarReqModal(${r.id}, ${JSON.stringify(r.codigo)}, ${JSON.stringify(r.descripcion || "")})'>
+              onclick="openRechazarReqModal(${Number(r.id)})">
               <i class="fas fa-ban"></i>
             </button>
           </div>
@@ -6032,7 +6062,9 @@ function renderReqActivos() {
 /* ── Plan de acción (Mis Requerimientos) ── */
 let planReqId = null;
 
-function openPlanReqModal(req) {
+function openPlanReqModal(idOReq) {
+  const req = _buscarReq(idOReq, 'activos');
+  if (!req) return;
   planReqId = req.id;
   document.getElementById('plan-f-codigo').textContent      = req.codigo || '—';
   document.getElementById('plan-f-documento').textContent   = req.documento || '—';
@@ -6053,7 +6085,9 @@ function openPlanReqModal(req) {
   openModal('modalPlanReq');
 }
 
-function openSolucionarReqModal(req) {
+function openSolucionarReqModal(idOReq) {
+  const req = _buscarReq(idOReq, 'activos');
+  if (!req) return;
   solReqId = req.id;
   document.getElementById('sol-modal-title').textContent = `Solución Requerimiento #${req.codigo || ''}`;
   document.getElementById('sol-f-documento').textContent    = req.documento || '—';
@@ -6306,8 +6340,8 @@ function renderReqCerrados() {
     <td>${_reqEstadoBadge(r.estado)}</td>
     <td style="text-align:center">
       ${r.tiene_adjunto
-        ? `<button class="tbl-btn info" title="Ver adjunto: ${r.nombre_adjunto}"
-            onclick='verAdjuntoReq(${JSON.stringify(r.nombre_adjunto)}, ${JSON.stringify(r.url_adjunto)})'>
+        ? `<button class="tbl-btn info" title="Ver adjunto: ${_escAttr(r.nombre_adjunto)}"
+            onclick="verAdjuntoReqDe(${Number(r.id)}, 'cerrados')">
             <i class="fas fa-paperclip"></i>
           </button>`
         : `<span style="color:var(--text-light)">—</span>`
@@ -6385,13 +6419,33 @@ function sortReqC(key) {
 function openReqModal() {
   showNotification('info', 'Próximamente', 'Formulario de nuevo requerimiento en desarrollo');
 }
-function verReq(id) {
-  const r = reqActivos.find(x => x.id === id)
-         || reqCerrados.find(x => x.id === id)
-         || asigData.find(x => x.id === id)
-         || hreqData.find(x => x.id === id);
+// Busca un requerimiento que ya está cargado en alguna de las tablas.
+//
+// Los botones de las tablas mandan SOLO el id (y la tabla), nunca el objeto:
+// antes se pegaba JSON.stringify(r) dentro de onclick='...', y una comilla
+// simple en el texto del requerimiento cerraba el atributo y dejaba los
+// botones sin responder, sin ningún error visible (pasó con REQ-3871).
+//
+// 'tabla' importa: el mismo requerimiento puede estar en "Mis requerimientos"
+// y en "Asignar" a la vez, y cada API lo trae con campos distintos. Sin tabla
+// se busca en todas, en el orden de siempre de verReq.
+// Si recibe el objeto en vez del id, lo devuelve tal cual.
+function _buscarReq(idOReq, tabla) {
+  if (idOReq && typeof idOReq === 'object') return idOReq;
+  const fuentes = { activos: reqActivos, cerrados: reqCerrados, asignar: asigData, historial: hreqData };
+  const listas  = tabla ? [fuentes[tabla] || []] : Object.values(fuentes);
+  const id      = Number(idOReq);
+  for (const lista of listas) {
+    const r = lista.find(x => Number(x.id) === id);
+    if (r) return r;
+  }
+  showNotif('Error', 'No se encontró el requerimiento. Recarga la tabla e intenta de nuevo.', 'warning');
+  return null;
+}
 
-  if (!r) { showNotif('Error', 'No se encontró el requerimiento', 'warning'); return; }
+function verReq(id) {
+  const r = _buscarReq(id);
+  if (!r) return;
 
   document.getElementById('rd-codigo').textContent = r.codigo || r.consecutivo || '—';
   document.getElementById('rd-fecha').textContent   = _soloFecha(r.fecha_creacion || r.fecha || r.fecha_requerimiento) || '—';
@@ -6636,7 +6690,11 @@ function asigChequearAprobacion() {
 
 
 /* ── Abrir modal ── */
-async function openAsignarReqModal(req, origen = 'asignar') {
+async function openAsignarReqModal(idOReq, origen = 'asignar') {
+  // Desde "Mis requerimientos" (origen 'misreq') el objeto está en
+  // reqActivos; desde "Asignar", en asigData. Traen campos distintos.
+  const req = _buscarReq(idOReq, origen === 'misreq' ? 'activos' : 'asignar');
+  if (!req) return;
   asigReqId  = req.id;
   asigOrigen = origen;
   // Técnico que lo tiene ahora — para poder decir en el aviso de aprobación
@@ -6787,8 +6845,8 @@ function renderAsignar() {
         <td>${_reqEstadoBadge(r.estado)}</td>
         <td style="text-align:center">
           ${r.tiene_adjunto
-            ? `<button class="tbl-btn info" title="Ver adjunto: ${r.nombre_adjunto}"
-                onclick='verAdjuntoReq(${JSON.stringify(r.nombre_adjunto)}, ${JSON.stringify(r.url_adjunto)})'>
+            ? `<button class="tbl-btn info" title="Ver adjunto: ${_escAttr(r.nombre_adjunto)}"
+                onclick="verAdjuntoReqDe(${Number(r.id)}, 'asignar')">
                 <i class="fas fa-paperclip"></i>
               </button>`
             : `<span style="color:var(--text-light)">—</span>`
@@ -6797,7 +6855,7 @@ function renderAsignar() {
         <td>
           <div class="tbl-actions">
             <button class="tbl-btn assign" title="Asignar"
-              onclick='openAsignarReqModal(${JSON.stringify(r)})'>
+              onclick="openAsignarReqModal(${Number(r.id)}, 'asignar')">
               <i class="fas fa-user-plus"></i>
             </button>
             <button class="tbl-btn info" title="Ver detalle"
@@ -6824,15 +6882,23 @@ function renderAsignar() {
 // de forma confiable sin una librería extra).
 const ADJUNTO_EXT_IMAGEN = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'];
 
+// Lo llaman los botones de adjunto de las tablas con solo el id (ver _buscarReq).
+function verAdjuntoReqDe(id, tabla) {
+  const r = _buscarReq(id, tabla);
+  if (r) verAdjuntoReq(r.nombre_adjunto, r.url_adjunto);
+}
+
 function verAdjuntoReq(nombre, url) {
+  nombre = String(nombre || '');
   const ext = (nombre.split('.').pop() || '').toLowerCase();
   const visor = document.getElementById('adjunto-modal-visor');
   document.getElementById('adjunto-modal-nombre').textContent = nombre;
   document.getElementById('adjunto-modal-descargar').href = url;
   document.getElementById('adjunto-modal-descargar').setAttribute('download', nombre);
 
+  // El nombre del archivo lo pone quien lo sube: va escapado en el HTML.
   if (ADJUNTO_EXT_IMAGEN.includes(ext)) {
-    visor.innerHTML = `<img src="${url}" alt="${nombre}" style="max-width:100%;max-height:60vh;border-radius:var(--radius-md);box-shadow:var(--shadow-sm)">`;
+    visor.innerHTML = `<img src="${_escAttr(url)}" alt="${_escAttr(nombre)}" style="max-width:100%;max-height:60vh;border-radius:var(--radius-md);box-shadow:var(--shadow-sm)">`;
   } else if (ext === 'pdf') {
     // No se incrusta en <iframe>: el visor de PDF de Chrome hace peticiones
     // internas propias que en algunos servidores (proxys/antivirus de red)
@@ -6841,14 +6907,14 @@ function verAdjuntoReq(nombre, url) {
     visor.innerHTML = `
       <div style="display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--text-secondary)">
         <i class="fas fa-file-pdf" style="font-size:52px;color:#dc2626"></i>
-        <span>${nombre}</span>
+        <span>${_escHtml(nombre)}</span>
         <small>Usa "Descargar" para abrir el PDF.</small>
       </div>`;
   } else {
     visor.innerHTML = `
       <div style="display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--text-secondary)">
         <i class="fas fa-file-alt" style="font-size:52px;color:var(--primary-light)"></i>
-        <span>${nombre}</span>
+        <span>${_escHtml(nombre)}</span>
         <small>Vista previa no disponible para este tipo de archivo — usa "Descargar".</small>
       </div>`;
   }
@@ -6871,10 +6937,12 @@ function sortAsig(key) {
 // "Eliminar".
 let _rechazarReqId = null;
 
-function openRechazarReqModal(id, codigo, descripcion) {
-  _rechazarReqId = id;
-  document.getElementById('rechazar-sub').textContent = `Requerimiento ${codigo}`;
-  document.getElementById('rechazar-descripcion').textContent = descripcion || '(sin descripción)';
+function openRechazarReqModal(idOReq) {
+  const req = _buscarReq(idOReq, 'activos');
+  if (!req) return;
+  _rechazarReqId = req.id;
+  document.getElementById('rechazar-sub').textContent = `Requerimiento ${req.codigo || ''}`;
+  document.getElementById('rechazar-descripcion').textContent = req.descripcion || '(sin descripción)';
   document.getElementById('rechazar-motivo').value = '';
   document.getElementById('modalRechazarReq').classList.add('active');
 }

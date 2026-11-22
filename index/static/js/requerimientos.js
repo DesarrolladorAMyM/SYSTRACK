@@ -1763,8 +1763,7 @@ function showNotif(title, msg, type = 'success', duration = 3500) {
 
     if(st.requiere){
       const partes = st.bajas.map(b => `${b.que} con ${b.n} estrella${b.n === 1 ? '' : 's'}`);
-      aviso.textContent = `Calificaste ${partes.join(' y ')}. Cuéntanos el motivo en el comentario `
-                        + `(obligatorio, más de ${COMENTARIO_CALIF_MIN} caracteres).`;
+      aviso.textContent = `Calificaste ${partes.join(' y ')}. Cuéntanos el motivo en el comentario.`;
       aviso.style.display = 'block';
       input.placeholder = 'Cuéntanos qué pasó para poder mejorar (obligatorio)';
       contador.style.display = 'block';
