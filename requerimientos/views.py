@@ -20,6 +20,7 @@ from .models import (
     Notificacion, ImagenAdjunta,
     COLOMBIA_TZ,
 )
+from .plazos import sumar_dias_habiles
 
 DB = 'requerimientos'
 
@@ -628,14 +629,14 @@ def crear_requerimiento(request):
 
         estado_inicial = 1 if (not requiere_aprobacion or es_jefe) else 7  # 7 = Pendiente Aprobación
 
-        # ── Calcular FechaEstiSoluci: Fecha + TiempoDias (subcategoría, o categoría si no hay) ──
+        # ── Calcular FechaEstiSoluci: Fecha + TiempoDias HÁBILES (subcategoría, o categoría si no hay) ──
         tiempo_dias = tiempo_dias_sub if tiempo_dias_sub else tiempo_dias_cat
         # Fecha y hora reales de creación (hora de Colombia). La fecha estimada
         # se sigue calculando sobre el día, igual que antes.
         ahora_creacion = _ahora_colombia()
         fecha_hoy = ahora_creacion.date()
         fecha_esti_solucion = (
-            fecha_hoy + datetime.timedelta(days=tiempo_dias) if tiempo_dias else None
+            sumar_dias_habiles(fecha_hoy, tiempo_dias) if tiempo_dias else None
         )
 
         req = Requerimiento(
@@ -788,7 +789,7 @@ def api_corregir_requerimiento(request, codigo):
     req.Email           = correo
     req.Requerimiento   = descripcion
     req.FechaEstiSoluci = (
-        datetime.date.today() + datetime.timedelta(days=tiempo_dias) if tiempo_dias else req.FechaEstiSoluci
+        sumar_dias_habiles(datetime.date.today(), tiempo_dias) if tiempo_dias else req.FechaEstiSoluci
     )
     req.IdEstado        = 2  # Asignado — vuelve directo al mismo técnico (IdUsuarioAsig no se toca)
     req.save(using=DB)
@@ -904,8 +905,8 @@ def _recalcular_prioridad(req):
 
 
 def _recalcular_fecha_estimada(req):
-    """Recalcula FechaEstiSoluci con los días de plazo de la subcategoría
-    ACTUAL del requerimiento, contando desde hoy.
+    """Recalcula FechaEstiSoluci con los días de plazo (hábiles, ver
+    plazos.py) de la subcategoría ACTUAL del requerimiento, contando desde hoy.
 
     Cuenta desde hoy, no desde req.Fecha, por el mismo criterio que ya
     aplica api_corregir_requerimiento: al cambiar de clasificación no se
@@ -923,7 +924,7 @@ def _recalcular_fecha_estimada(req):
     tiempo_dias = sub.TiempoDias if sub else None
     if not tiempo_dias:
         return
-    req.FechaEstiSoluci = datetime.date.today() + datetime.timedelta(days=tiempo_dias)
+    req.FechaEstiSoluci = sumar_dias_habiles(datetime.date.today(), tiempo_dias)
 
 
 def _enviar_a_aprobacion_jefe(req, request=None):
