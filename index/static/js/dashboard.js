@@ -1222,10 +1222,13 @@ function exportarInventario(tipo) {
 
     doc.autoTable({
       startY: 22,
-      head: [['Serial', 'Tipo', 'Marca', 'Propietario', 'Estado', 'Asignado a', 'CO', 'Departamento', 'Municipio']],
+      // "Nombre Equipo": nombre del equipo, número de línea o IMEI según el
+      // tipo (lo resuelve el servidor en _identificacion_equipo, igual que el Excel).
+      head: [['Serial', 'Nombre Equipo', 'Tipo', 'Marca', 'Propietario', 'Estado', 'Asignado a', 'CO', 'Departamento', 'Municipio']],
       body: invData.map(d => [
-        d.serial       || '—',
-        d.tipo         || '—',
+        d.serial         || '—',
+        d.identificacion || '—',
+        d.tipo           || '—',
         d.marca        || '—',
         d.propietario  || '—',
         d.estado       || '—',
@@ -1234,10 +1237,12 @@ function exportarInventario(tipo) {
         d.departamento || '—',
         d.municipio    || '—',
       ]),
-      styles:     { fontSize: 8, cellPadding: 3 },
+      // 10 columnas en A4 horizontal: letra y relleno un poco menores para que
+      // quepan sin cortar el serial ni el nombre/línea.
+      styles:     { fontSize: 7, cellPadding: 2 },
       headStyles: { fillColor: [27, 70, 152], textColor: 255, fontStyle: 'bold' },
       alternateRowStyles: { fillColor: [245, 247, 252] },
-      columnStyles: { 0: { cellWidth: 30, font: 'courier' } },
+      columnStyles: { 0: { cellWidth: 28, font: 'courier' }, 1: { cellWidth: 26 } },
     });
 
     const pageCount = doc.internal.getNumberOfPages();

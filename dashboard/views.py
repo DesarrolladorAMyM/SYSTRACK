@@ -334,7 +334,8 @@ def api_dispositivos(request):
     """
     qs = Dispositivo.objects.select_related(
         'g212_tipo', 'g212_marca', 'g212_propietario',
-        'g212_estado', 'g212_co', 'g212_departamento', 'g212_municipio'
+        'g212_estado', 'g212_co', 'g212_departamento', 'g212_municipio',
+        'caract_movil',   # para _identificacion_equipo sin una consulta por fila
     ).exclude(g212_estado__g201_descripcion__in=ESTADOS_INACTIVOS)
 
     q = request.GET.get('q', '').strip()
@@ -402,6 +403,7 @@ def api_dispositivos(request):
             'co':          f"{d.g212_co.g207_co} — {d.g212_co.g207_descripcion_co}" if d.g212_co else '—',
             'co_id':       d.g212_co_id,
             'nombre_equipo': d.g212_nombre_equipo or '—',
+            'identificacion': _identificacion_equipo(d),   # columna "Nombre Equipo" del PDF
             'valor_promedio':      str(d.g212_valor_promedio) if d.g212_valor_promedio else None,
             'valor_arrendamiento': str(d.g212_valor_arrendamiento) if d.g212_valor_arrendamiento else None,
             'departamento':    d.g212_departamento.g204_departamento if d.g212_departamento else '—',
@@ -3759,9 +3761,9 @@ def api_exportar_inventario(request):
     asignados = _asignados_por_dispositivo()
 
     BASE_HEADERS = [
-        'Serial', 'Tipo', 'Marca', 'Propietario', 'Estado',
+        'Serial', 'Nombre Equipo', 'Tipo', 'Marca', 'Propietario', 'Estado',
         'Asignado a', 'Documento asignado', 'Cargo asignado',
-        'Centro Operaciones', 'Nombre Equipo',
+        'Centro Operaciones',
         'Valor Promedio', 'Valor Arrendamiento',
         'Departamento', 'Municipio', 'Observaciones', 'Fecha Registro',
     ]
@@ -3813,6 +3815,7 @@ def api_exportar_inventario(request):
         asig   = asignados.get(d.g212_id, {})
         base = [
             d.g212_serial or '',
+            _identificacion_equipo(d),
             tipo,
             d.g212_marca.g202_marca if d.g212_marca else '',
             d.g212_propietario.g203_propietario if d.g212_propietario else '',
@@ -3821,7 +3824,6 @@ def api_exportar_inventario(request):
             asig.get('documento', ''),
             asig.get('cargo', ''),
             f"{d.g212_co.g207_co} — {d.g212_co.g207_descripcion_co}" if d.g212_co else '',
-            d.g212_nombre_equipo or '',
             float(d.g212_valor_promedio)      if d.g212_valor_promedio      else '',
             float(d.g212_valor_arrendamiento) if d.g212_valor_arrendamiento else '',
             d.g212_departamento.g204_departamento if d.g212_departamento else '',
@@ -3880,6 +3882,37 @@ def _asignados_por_dispositivo():
         item['documento'].append(c.g215_documento or '')
         item['cargo'].append(c.g215_cargo or '')
     return {k: {campo: ' / '.join(v) for campo, v in item.items()} for k, item in mapa.items()}
+
+
+# Dato que identifica a cada equipo en las exportaciones del inventario
+# (columna "Nombre Equipo"), según su tipo. El serial ya va en su propia
+# columna; esto es lo que el área usa para reconocerlo en el día a día.
+TIPOS_ID_NOMBRE_EQUIPO = {'PORTATIL', 'PORTÁTIL', 'TORRE DE ESCRITORIO'}
+TIPOS_ID_LINEA         = {'CELULAR', 'SIMCARD', 'MODEM WIFI', 'TELEFONO FIJO', 'TABLET'}
+
+
+def _identificacion_equipo(d):
+    """Nombre del equipo (portátil/torre), número de línea (celular, SIM card,
+    módem, teléfono fijo) o, en la tablet, la línea y si no tiene el IMEI 1.
+    Para los demás tipos (licencias, pantallas, impresoras, video beam) no
+    hay un dato propio y devuelve ''.
+
+    Lo usan la exportación a Excel y api_dispositivos (que alimenta el PDF),
+    para que los dos muestren siempre lo mismo. Conviene traer el queryset con
+    select_related('caract_movil'): si no, cada móvil hace una consulta extra.
+    """
+    tipo = (d.g212_tipo.g200_tipo_dispositivo if d.g212_tipo else '').strip().upper()
+    if tipo in TIPOS_ID_NOMBRE_EQUIPO:
+        return d.g212_nombre_equipo or ''
+    if tipo in TIPOS_ID_LINEA:
+        movil = getattr(d, 'caract_movil', None)   # None si el móvil no tiene características
+        if not movil:
+            return ''
+        linea = (movil.g223_numero_linea or '').strip()
+        if linea or tipo != 'TABLET':
+            return linea
+        return (movil.g223_imei1 or '').strip()
+    return ''
 
 
 def _xlsx_llenar_hoja(ws, headers, filas):
