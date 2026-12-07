@@ -121,7 +121,13 @@ def dashboard(request):
             perfil['estado_activo'] = (usr.Estado == 1)
             perfil['estado'] = 'Activo' if usr.Estado == 1 else 'Inactivo'
 
-    return render(request, 'dashboard/dashboard.html', {'perfil': perfil})
+    return render(request, 'dashboard/dashboard.html', {
+        'perfil': perfil,
+        # settings.py no va en git: si el del servidor no define la variable,
+        # se lee directo del entorno (.env) en vez de romper el dashboard.
+        'powerbi_indicadores_url': (getattr(settings, 'POWERBI_INDICADORES_URL', '')
+                                    or os.environ.get('POWERBI_INDICADORES_URL', '')),
+    })
 
 
 
@@ -5874,6 +5880,72 @@ def _fin_exclusivo(fecha_fin):
     return fecha_fin + timedelta(days=1)
 
 
+# Rango máximo de los indicadores: un año (366 por los bisiestos). El gráfico
+# de actividad dibuja una barra por día y más allá deja de leerse.
+RANGO_INDICADORES_MAX_DIAS = 366
+RANGO_INDICADORES_DEFECTO_DIAS = 30
+
+
+class _RangoInvalido(Exception):
+    """Rango de fechas de indicadores no válido; el mensaje es para el usuario."""
+
+
+def _rango_indicadores(request):
+    """
+    Rango de fechas (fecha_inicio, fecha_fin) que usan las tres APIs de
+    indicadores, con los dos extremos incluidos.
+
+      ?desde=AAAA-MM-DD&hasta=AAAA-MM-DD   rango elegido en la pantalla
+      ?dias=N                              sin fechas: los últimos N días
+                                           (compatibilidad; por defecto 30)
+
+    Se valida aquí aunque la pantalla ya valida: la API no debe calcular con
+    un rango inválido aunque la petición llegue armada a mano. Si las fechas
+    vienen pero no sirven, se lanza _RangoInvalido con un mensaje claro en vez
+    de cambiarlas en silencio por otro rango.
+    """
+    from datetime import timedelta
+
+    hoy = date.today()
+    desde_txt = (request.GET.get('desde') or '').strip()
+    hasta_txt = (request.GET.get('hasta') or '').strip()
+
+    if desde_txt or hasta_txt:
+        if not (desde_txt and hasta_txt):
+            raise _RangoInvalido('Selecciona la fecha Desde y la fecha Hasta.')
+        try:
+            desde = date.fromisoformat(desde_txt)
+            hasta = date.fromisoformat(hasta_txt)
+        except ValueError:
+            raise _RangoInvalido('Las fechas no tienen un formato válido.')
+        if desde > hasta:
+            raise _RangoInvalido('La fecha Desde no puede ser mayor que la fecha Hasta.')
+        if hasta > hoy:
+            raise _RangoInvalido('La fecha Hasta no puede ser posterior a hoy.')
+        if (hasta - desde).days + 1 > RANGO_INDICADORES_MAX_DIAS:
+            raise _RangoInvalido(
+                f'El rango no puede superar {RANGO_INDICADORES_MAX_DIAS} días (un año).')
+        return desde, hasta
+
+    try:
+        dias = int(request.GET.get('dias', RANGO_INDICADORES_DEFECTO_DIAS))
+    except (TypeError, ValueError):
+        dias = RANGO_INDICADORES_DEFECTO_DIAS
+    dias = max(1, min(dias, RANGO_INDICADORES_MAX_DIAS))
+    # dias - 1 porque los dos extremos van incluidos: con 30 días, de hoy-29 a
+    # hoy son 30 días reales.
+    return hoy - timedelta(days=dias - 1), hoy
+
+
+def _rango_respuesta(fecha_inicio, fecha_fin):
+    """Bloque 'rango' que devuelven las tres APIs de indicadores."""
+    return {
+        'dias':  (fecha_fin - fecha_inicio).days + 1,
+        'desde': fecha_inicio.strftime('%d/%m/%Y'),
+        'hasta': fecha_fin.strftime('%d/%m/%Y'),
+    }
+
+
 # Área de TIC en mm_TipoRequerimiento. La tabla tiene cuatro:
 #   1 Jurídico · 2 Mantenimiento · 3 SST · 4 Sistemas
 TIPO_REQ_SISTEMAS = 4
@@ -5912,7 +5984,7 @@ def api_indicadores_resumen(request):
 
     Solo cuenta requerimientos de TIC — ver _requerimientos_tic().
 
-      ?dias=            30 | 15 | 60 | 90   (default 30)
+      ?desde= ?hasta=   rango AAAA-MM-DD (ver _rango_indicadores)
       ?categoria_id=    id de mm_Categoria (opcional)
       ?subcategoria_id= id de mm_SubCategoria (opcional)
 
@@ -5934,22 +6006,13 @@ def api_indicadores_resumen(request):
     Categoría y subcategoría filtran AMBOS grupos: son un recorte del universo,
     no una ventana de tiempo.
     """
-    from datetime import timedelta
-
     try:
-        dias = int(request.GET.get('dias', 30))
-    except (TypeError, ValueError):
-        dias = 30
-    dias = max(1, min(dias, 365))
+        fecha_inicio, fecha_fin = _rango_indicadores(request)
+    except _RangoInvalido as e:
+        return _json_err(str(e))
 
     categoria_id    = request.GET.get('categoria_id') or None
     subcategoria_id = request.GET.get('subcategoria_id') or None
-
-    # dias - 1 porque los dos extremos van incluidos: con 30 días, de hoy-29 a
-    # hoy son 30 días reales. Antes se restaban 30 y se incluían ambos
-    # extremos, así que "últimos 30 días" traía 31.
-    fecha_fin    = date.today()
-    fecha_inicio = fecha_fin - timedelta(days=dias - 1)
 
     qs = _requerimientos_tic()
     if categoria_id:
@@ -5995,11 +6058,7 @@ def api_indicadores_resumen(request):
             'rechazados':  rechazados,
             'total':       finalizados + rechazados,
         },
-        'rango': {
-            'dias':  dias,
-            'desde': fecha_inicio.strftime('%d/%m/%Y'),
-            'hasta': fecha_fin.strftime('%d/%m/%Y'),
-        },
+        'rango': _rango_respuesta(fecha_inicio, fecha_fin),
         # Histórico completo de finalizados, sin recortar por fecha: es el
         # número que el panel mostraba antes y sirve de referencia.
         'finalizados_historico': qs.filter(IdEstado__in=[4, 6]).count(),
@@ -6015,7 +6074,7 @@ def api_indicadores_tendencia(request):
 
     Solo cuenta requerimientos de TIC — ver _requerimientos_tic().
 
-      ?dias=            30 | 15 | 60 | 90   (default 30)
+      ?desde= ?hasta=   rango AAAA-MM-DD (ver _rango_indicadores)
       ?categoria_id=    id de mm_Categoria (opcional)
       ?subcategoria_id= id de mm_SubCategoria (opcional)
 
@@ -6037,18 +6096,12 @@ def api_indicadores_tendencia(request):
     from django.db.models.functions import TruncDate
 
     try:
-        dias = int(request.GET.get('dias', 30))
-    except (TypeError, ValueError):
-        dias = 30
-    dias = max(1, min(dias, 365))
+        fecha_inicio, fecha_fin = _rango_indicadores(request)
+    except _RangoInvalido as e:
+        return _json_err(str(e))
 
     categoria_id    = request.GET.get('categoria_id') or None
     subcategoria_id = request.GET.get('subcategoria_id') or None
-
-    # dias - 1: los dos extremos se incluyen, así que "30 días" son de hoy-29
-    # a hoy. Antes se restaban 30 y el rango traía 31 días.
-    fecha_fin    = date.today()
-    fecha_inicio = fecha_fin - timedelta(days=dias - 1)
 
     base = _requerimientos_tic()
     if categoria_id:
@@ -6128,11 +6181,7 @@ def api_indicadores_tendencia(request):
         'sin_estimada':     sin_estimada,
         'a_tiempo':         a_tiempo,
         'total_entraron':   sum(v['entraron'] for v in dias_map.values()),
-        'rango': {
-            'dias':  dias,
-            'desde': fecha_inicio.strftime('%d/%m/%Y'),
-            'hasta': fecha_fin.strftime('%d/%m/%Y'),
-        },
+        'rango':            _rango_respuesta(fecha_inicio, fecha_fin),
     })
     
 
@@ -6145,7 +6194,7 @@ def api_indicadores_calificacion(request):
 
     Solo cuenta requerimientos de TIC — ver _requerimientos_tic().
 
-      ?dias=            30 | 15 | 60 | 90   (default 30)
+      ?desde= ?hasta=   rango AAAA-MM-DD (ver _rango_indicadores)
       ?categoria_id=    id de mm_Categoria (opcional)
       ?subcategoria_id= id de mm_SubCategoria (opcional)
 
@@ -6169,18 +6218,12 @@ def api_indicadores_calificacion(request):
     from requerimientos.models import EvaluacionReq
 
     try:
-        dias = int(request.GET.get('dias', 30))
-    except (TypeError, ValueError):
-        dias = 30
-    dias = max(1, min(dias, 365))
+        fecha_inicio, fecha_fin = _rango_indicadores(request)
+    except _RangoInvalido as e:
+        return _json_err(str(e))
 
     categoria_id    = request.GET.get('categoria_id') or None
     subcategoria_id = request.GET.get('subcategoria_id') or None
-
-    # dias - 1 por la misma razón que en las otras dos funciones: los extremos
-    # se incluyen, así que "30 días" son de hoy-29 a hoy.
-    fecha_fin    = date.today()
-    fecha_inicio = fecha_fin - timedelta(days=dias - 1)
 
     # 1. Requerimientos que caen en el filtro (fecha + categoría/subcategoría)
     req_qs = _requerimientos_tic().filter(
@@ -6254,9 +6297,5 @@ def api_indicadores_calificacion(request):
         'cerrados_en_rango':  cerrados_en_rango,
         'distribucion':       distribucion,
         'tendencia':          tendencia,
-        'rango': {
-            'dias':  dias,
-            'desde': fecha_inicio.strftime('%d/%m/%Y'),
-            'hasta': fecha_fin.strftime('%d/%m/%Y'),
-        },
+        'rango':              _rango_respuesta(fecha_inicio, fecha_fin),
     })

@@ -305,6 +305,7 @@ function showScreen(id) {
   if (id === 'colaboradores')           loadColaboradores();
   if (id === 'dashboard')               loadDashboard();
   if (id === 'indicadores')             cargarIndicadores();
+  if (id === 'indicadores-powerbi')     cargarPowerBIIndicadores();
   if (id === 'mis-requerimientos')      cargarRequerimientos();
   if (id === 'asignar-requerimientos')  cargarAsignar();
   if (id === 'historial-requerimientos') cargarHistorialReq();
@@ -7520,6 +7521,19 @@ function sortHReq(key) {
 }
 
 /* ══════════════════════════════
+   INDICADORES — Informe de Power BI
+══════════════════════════════ */
+// El iframe llega con el enlace en data-src y se carga solo la primera vez
+// que se abre la pantalla: así el informe no se descarga en cada visita al
+// dashboard de quien nunca entra a esta opción.
+function cargarPowerBIIndicadores() {
+  const frame = document.getElementById('indPowerBI');
+  if (frame && !frame.getAttribute('src') && frame.dataset.src) {
+    frame.src = frame.dataset.src;
+  }
+}
+
+/* ══════════════════════════════
    INDICADORES — Panel de requerimientos
 ══════════════════════════════ */
 
@@ -7535,6 +7549,84 @@ async function cargarIndicadores() {
   if (!indCategoriasCache.length) {
     await indCargarCategorias();
   }
+  indInitFechas();
+  indAplicarFiltros();
+}
+
+/* ── Rango de fechas (Desde / Hasta) ── */
+// Mismos límites que valida el servidor (_rango_indicadores en views.py).
+const IND_RANGO_DEFECTO_DIAS = 30;
+const IND_RANGO_MAX_DIAS     = 366;
+
+// Fecha LOCAL en AAAA-MM-DD. No se usa toISOString() porque convierte a UTC:
+// en Colombia, después de las 7 p. m. daría el día siguiente.
+function _indIso(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function _indDiasEntre(desdeIso, hastaIso) {
+  const [y1, m1, d1] = desdeIso.split('-').map(Number);
+  const [y2, m2, d2] = hastaIso.split('-').map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+
+// Al entrar por primera vez: últimos 30 días (hoy incluido). En visitas
+// siguientes se conserva el rango que el usuario había elegido.
+function indInitFechas() {
+  const desde = document.getElementById('ind-f-desde');
+  const hasta = document.getElementById('ind-f-hasta');
+  if (!desde || !hasta) return;
+  if (!desde.value && !hasta.value) {
+    const hoy = new Date();
+    const ini = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - (IND_RANGO_DEFECTO_DIAS - 1));
+    desde.value = _indIso(ini);
+    hasta.value = _indIso(hoy);
+  }
+  _indSincronizarLimites();
+}
+
+// El calendario no deja elegir un Desde posterior al Hasta, un Hasta anterior
+// al Desde, ni fechas futuras.
+function _indSincronizarLimites() {
+  const desde = document.getElementById('ind-f-desde');
+  const hasta = document.getElementById('ind-f-hasta');
+  const hoy   = _indIso(new Date());
+  hasta.max = hoy;
+  hasta.min = desde.value || '';
+  desde.max = (hasta.value && hasta.value < hoy) ? hasta.value : hoy;
+}
+
+// Devuelve el mensaje de error o null si el rango sirve. Hace falta aunque el
+// calendario tenga min/max: la fecha también se puede escribir a mano.
+function _indValidarRango() {
+  const d   = document.getElementById('ind-f-desde').value;
+  const h   = document.getElementById('ind-f-hasta').value;
+  const hoy = _indIso(new Date());
+  if (!d || !h)  return 'Selecciona la fecha Desde y la fecha Hasta.';
+  if (d > h)     return 'La fecha Desde no puede ser mayor que la fecha Hasta.';
+  if (h > hoy)   return 'La fecha Hasta no puede ser posterior a hoy.';
+  if (_indDiasEntre(d, h) + 1 > IND_RANGO_MAX_DIAS) {
+    return `El rango no puede superar ${IND_RANGO_MAX_DIAS} días (un año).`;
+  }
+  return null;
+}
+
+function _indMostrarErrorRango(msg) {
+  const box = document.getElementById('ind-f-error');
+  ['ind-f-desde', 'ind-f-hasta'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.classList.toggle('is-invalid', !!msg);
+      el.setAttribute('aria-invalid', msg ? 'true' : 'false');
+    }
+  });
+  if (!box) return;
+  box.textContent = msg || '';
+  box.hidden = !msg;
+}
+
+function indOnFechaChange() {
+  _indSincronizarLimites();
   indAplicarFiltros();
 }
 
@@ -7543,7 +7635,8 @@ async function cargarIndicadores() {
 // distinto del que muestra la pantalla.
 function indFiltrosActuales() {
   const params = new URLSearchParams({
-    dias: document.getElementById('ind-f-dias').value || '30',
+    desde: document.getElementById('ind-f-desde').value,
+    hasta: document.getElementById('ind-f-hasta').value,
   });
   const cat = document.getElementById('ind-f-categoria').value;
   const sub = document.getElementById('ind-f-subcategoria').value;
@@ -7555,7 +7648,12 @@ function indFiltrosActuales() {
 // Punto único de recarga. Antes el resumen se pedía una sola vez al entrar y
 // sin parámetros: al cambiar un filtro, el gráfico se actualizaba y las
 // tarjetas se quedaban con los números anteriores, como si estuvieran rotas.
+// Si el rango no es válido no se consulta: la pantalla conserva los últimos
+// datos buenos y se marca el error junto a las fechas.
 function indAplicarFiltros() {
+  const error = _indValidarRango();
+  _indMostrarErrorRango(error);
+  if (error) return;
   const params = indFiltrosActuales();
   indCargarResumen(params);
   indCargarTendencia(params);
@@ -7565,7 +7663,9 @@ function indAplicarFiltros() {
 async function indCargarResumen(params) {
   params = params || indFiltrosActuales();
   const res = await apiFetch(`${BASE}/inventario/api/indicadores/resumen/?${params}`);
-  if (!res.ok) return;
+  // El servidor vuelve a validar el rango; si lo rechaza, su mensaje se
+  // muestra junto a las fechas igual que el de la validación local.
+  if (!res.ok) { if (res.error) _indMostrarErrorRango(res.error); return; }
   const d = res.data;
 
   document.getElementById('ind-r-sinasignar').textContent = d.pendientes.sin_asignar;
@@ -7613,7 +7713,7 @@ async function indCargarTendencia(params) {
   params = params || indFiltrosActuales();
 
   const res = await apiFetch(`${BASE}/inventario/api/indicadores/tendencia/?${params}`);
-  if (!res.ok) return;
+  if (!res.ok) { if (res.error) _indMostrarErrorRango(res.error); return; }
 
   const { serie, pct_cumplimiento, total_cerrados, medibles,
           sin_estimada, a_tiempo, total_entraron } = res.data;
@@ -7637,7 +7737,7 @@ async function indCargarCalificacion(params) {
   params = params || indFiltrosActuales();
 
   const res = await apiFetch(`${BASE}/inventario/api/indicadores/calificacion/?${params}`);
-  if (!res.ok) return;
+  if (!res.ok) { if (res.error) _indMostrarErrorRango(res.error); return; }
 
   const { promedio, total_evaluaciones, cerrados_en_rango,
           distribucion, tendencia } = res.data;

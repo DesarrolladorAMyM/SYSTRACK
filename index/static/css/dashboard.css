@@ -995,14 +995,45 @@ a.nav-btn.active {
   flex-wrap:wrap;
   gap:10px;
 }
-/* Los tres selectores en columnas iguales. Antes cada uno se estiraba hasta el
-   ancho de su opción más larga (los nombres de categoría llegan a ser muy
-   largos) y el tercero se caía a un segundo renglón. */
+/* Columnas de ancho fijo. Antes cada selector se estiraba hasta el ancho de
+   su opción más larga (los nombres de categoría llegan a ser muy largos) y el
+   último se caía a un segundo renglón. Dos selectores + Desde + Hasta. */
 .ind-filtros{
   display:grid;
-  grid-template-columns:repeat(3, 172px);
+  grid-template-columns:repeat(2, 172px) repeat(2, 148px);
   gap:8px;
+  align-items:end;
 }
+/* Rango de fechas: rótulo pequeño encima del campo */
+.ind-fecha{ display:flex; flex-direction:column; gap:3px; margin:0; min-width:0; }
+.ind-fecha-lbl{
+  font-size:10.5px; font-weight:700; color:var(--text-light);
+  text-transform:uppercase; letter-spacing:.05em; padding-left:2px;
+}
+.ind-filtros input[type="date"]{
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  font-size:12.5px;
+  padding:7px 10px;
+}
+.ind-filtros .is-invalid,
+.ind-filtros .is-invalid:focus{
+  border-color:#dc2626;
+  box-shadow:0 0 0 3px rgba(220,38,38,.12);
+}
+/* Mensaje de rango inválido: ocupa todo el ancho, debajo de los filtros */
+.ind-filtros-error{
+  grid-column:1 / -1;
+  font-size:11.5px;
+  line-height:1.4;
+  color:#b91c1c;
+  background:#fef2f2;
+  border:1px solid #fecaca;
+  border-radius:var(--radius-sm, 8px);
+  padding:6px 10px;
+}
+.ind-filtros-error[hidden]{ display:none; }
 .ind-filtros select{
   width:100%;
   min-width:0;

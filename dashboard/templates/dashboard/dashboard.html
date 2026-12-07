@@ -1140,11 +1140,21 @@
         </button>
         {% endif %}
  
+        {# ── INDICADORES (submenú) — las dos opciones usan el mismo permiso 'indicadores' ── #}
         {% if 'indicadores' in screens_permitidas %}
-        <button class="nav-btn" data-screen="indicadores" onclick="showScreen('indicadores')">
+        <button class="nav-btn" id="btnIndicadores" onclick="toggleSubmenu('submenuInd','btnIndicadores')">
           <i class="fas fa-chart-bar nav-icon"></i>
           <span class="nav-label">Indicadores</span>
+          <i class="fas fa-chevron-down chevron"></i>
         </button>
+        <div class="submenu" id="submenuInd">
+          <button class="sub-btn" data-screen="indicadores" onclick="showScreen('indicadores')">
+            <i class="fas fa-circle"></i> Panel de indicadores
+          </button>
+          <button class="sub-btn" data-screen="indicadores-powerbi" onclick="showScreen('indicadores-powerbi')">
+            <i class="fas fa-circle"></i> Power BI
+          </button>
+        </div>
         {% endif %}
  
         <!-- "Cerrar Sesión" se movió al menú del avatar, en el header
@@ -2675,12 +2685,19 @@
       <select id="ind-f-subcategoria" class="form-select form-select-sm" onchange="indAplicarFiltros()">
         <option value="">Todas las subcategorías</option>
       </select>
-      <select id="ind-f-dias" class="form-select form-select-sm" onchange="indAplicarFiltros()">
-        <option value="30">Últimos 30 días</option>
-        <option value="15">Últimos 15 días</option>
-        <option value="60">Últimos 60 días</option>
-        <option value="90">Últimos 90 días</option>
-      </select>
+      <!-- Rango de fechas (ambos extremos incluidos). Se llena con los últimos
+           30 días al entrar; min/max se ajustan en vivo para que el calendario
+           no deje elegir un Desde mayor que el Hasta ni fechas futuras, y
+           además se valida antes de consultar (y otra vez en el servidor). -->
+      <label class="ind-fecha" for="ind-f-desde">
+        <span class="ind-fecha-lbl">Desde</span>
+        <input type="date" id="ind-f-desde" class="form-input" onchange="indOnFechaChange()">
+      </label>
+      <label class="ind-fecha" for="ind-f-hasta">
+        <span class="ind-fecha-lbl">Hasta</span>
+        <input type="date" id="ind-f-hasta" class="form-input" onchange="indOnFechaChange()">
+      </label>
+      <div id="ind-f-error" class="ind-filtros-error" role="alert" hidden></div>
     </div>
   </div>
 
@@ -2843,6 +2860,31 @@
   </div>
 
 </section>
+
+<!-- ══════════════════════════════════════════════════════
+     INDICADORES — Informe de Power BI
+     El enlace sale de POWERBI_INDICADORES_URL (.env). Solo se incluye para
+     quien tiene el permiso 'indicadores', y el iframe se carga la primera vez
+     que se abre la pantalla (ver cargarPowerBIIndicadores en dashboard.js).
+══════════════════════════════════════════════════════ -->
+{% if 'indicadores' in screens_permitidas %}
+<section class="screen" id="screen-indicadores-powerbi">
+  <div class="screen-header">
+    <div>
+      <h2 class="screen-title">Power BI</h2>
+      <p class="screen-sub">Informe de indicadores en Power BI</p>
+    </div>
+  </div>
+  {% if powerbi_indicadores_url %}
+    <iframe id="indPowerBI" title="Indicadores — Power BI"
+            data-src="{{ powerbi_indicadores_url }}"
+            style="width:100%;height:calc(100vh - 160px);min-height:500px;border:0;border-radius:12px;background:#fff;"
+            allowfullscreen></iframe>
+  {% else %}
+    <p class="screen-sub">Informe de Power BI no configurado. Contacta al administrador.</p>
+  {% endif %}
+</section>
+{% endif %}
 
 
     </main>
