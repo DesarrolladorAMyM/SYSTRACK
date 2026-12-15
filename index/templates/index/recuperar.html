@@ -1,0 +1,54 @@
+{% extends 'index/base_acceso.html' %}
+
+{% block titulo %}Recuperar contraseña{% endblock %}
+
+{% block icono %}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="7.5" cy="15.5" r="5.5"/>
+  <path d="m21 2-9.6 9.6"/>
+  <path d="m15.5 7.5 3 3L22 7l-3-3"/>
+</svg>
+{% endblock %}
+
+{% block contenido %}
+  <h2 class="form-title">Recuperar contraseña</h2>
+
+  {% if enviado %}
+    <p class="form-subtitle">Revisa tu correo electrónico</p>
+
+    <div class="form-ok" role="status">
+      Si el documento corresponde a un usuario de SYSTRAKER con correo registrado,
+      te enviamos un enlace para crear una nueva contraseña.
+    </div>
+
+    <ul class="acceso-pasos">
+      <li>Revisa tu bandeja de entrada y la carpeta de <b>correo no deseado</b>.</li>
+      <li>El enlace vence en <b>{{ vigencia }} minutos</b> y sirve una sola vez.</li>
+      <li>¿No te llegó? Comunícate con el área de <b>TIC</b> para restablecerla.</li>
+    </ul>
+
+    <a class="btn-submit btn-enlace" href="{% url 'login' %}">VOLVER AL INICIO DE SESIÓN</a>
+  {% else %}
+    <p class="form-subtitle">Ingresa tu número de documento y te enviaremos un enlace a tu correo registrado</p>
+
+    {% if error %}<div class="form-error" role="alert">{{ error }}</div>{% endif %}
+
+    <form method="POST" action="{% url 'recuperar_password' %}" novalidate>
+      {% csrf_token %}
+      <label class="field-label" for="documento">Número de documento</label>
+      <div class="field">
+        <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+          <circle cx="12" cy="7" r="4"/>
+        </svg>
+        <input id="documento" type="text" name="documento" value="{{ documento }}" maxlength="20"
+               placeholder="Ingrese su número de documento" autocomplete="username"
+               inputmode="numeric" pattern="[0-9]*" required autofocus/>
+      </div>
+
+      <button type="submit" class="btn-submit">ENVIAR ENLACE</button>
+    </form>
+
+    <a class="link-volver" href="{% url 'login' %}">← Volver al inicio de sesión</a>
+  {% endif %}
+{% endblock %}

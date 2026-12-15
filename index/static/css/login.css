@@ -420,6 +420,92 @@ body {
   text-align: center;
 }
 
+/* ── Recuperar contraseña ── */
+/* Aviso de éxito: MISMAS medidas que .form-error (solo cambia el color),
+   para que en el login ocupe exactamente el mismo espacio y no mueva nada. */
+.form-ok {
+  width: 100%;
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+/* "¿Olvidaste tu contraseña?": discreto, a la derecha, pegado al campo de
+   contraseña. Gris como el subtítulo; se pone azul solo al pasar el mouse
+   para no competir con el botón INGRESAR. */
+.olvido-wrap {
+  display: flex;
+  justify-content: flex-end;
+  margin: -12px 0 12px;
+}
+.link-olvido {
+  font-family: 'Inter', sans-serif;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--texto-gris);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+.link-olvido:visited { color: var(--texto-gris); }
+.link-olvido:hover,
+.link-olvido:focus-visible {
+  color: var(--azul-boton);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link-volver {
+  font-family: 'Inter', sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--azul-boton);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+.link-volver:hover {
+  color: var(--azul-hover);
+  text-decoration: underline;
+}
+.link-volver {
+  display: block;
+  margin-top: 16px;
+  text-align: center;
+}
+
+/* Botón principal usado como enlace (<a class="btn-submit btn-enlace">) */
+.btn-enlace {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 340px;
+  text-decoration: none;
+}
+.btn-submit:disabled {
+  opacity: 0.7;
+  cursor: wait;
+  transform: none;
+}
+
+/* Pasos tras enviar el enlace y reglas de la nueva contraseña */
+.acceso-pasos,
+.acceso-reglas {
+  width: 100%;
+  max-width: 340px;
+  margin: 2px 0 16px;
+  padding: 10px 12px 10px 28px;
+  background: var(--azul-claro);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--texto-gris);
+}
+.acceso-pasos b { color: var(--texto-oscuro); }
+.acceso-reglas { margin-top: -6px; }
+
 form {
   width: 100%;
   max-width: 340px;

@@ -1,0 +1,65 @@
+{% extends 'index/base_acceso.html' %}
+
+{% block titulo %}Nueva contraseña{% endblock %}
+
+{% block contenido %}
+  {% if valido %}
+    <h2 class="form-title">Crea tu nueva contraseña</h2>
+    <p class="form-subtitle">Escríbela dos veces para confirmarla</p>
+
+    {% if error %}<div class="form-error" role="alert">{{ error }}</div>{% endif %}
+
+    <form method="POST" novalidate>
+      {% csrf_token %}
+      <label class="field-label" for="nueva">Nueva contraseña</label>
+      <div class="field">
+        <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+        <input id="nueva" type="password" name="nueva" placeholder="Nueva contraseña"
+               autocomplete="new-password" required autofocus/>
+        <button type="button" class="toggle-pass" onclick="togglePass('nueva')" aria-label="Ver contraseña">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+      </div>
+
+      <label class="field-label" for="confirmar">Confirmar contraseña</label>
+      <div class="field">
+        <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 12l2 2 4-4"/><rect x="3" y="3" width="18" height="18" rx="4"/>
+        </svg>
+        <input id="confirmar" type="password" name="confirmar" placeholder="Repite la contraseña"
+               autocomplete="new-password" required/>
+        <button type="button" class="toggle-pass" onclick="togglePass('confirmar')" aria-label="Ver contraseña">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+      </div>
+
+      {# Las mismas reglas que valida el servidor (AUTH_PASSWORD_VALIDATORS) #}
+      <ul class="acceso-reglas">
+        <li>Mínimo 8 caracteres.</li>
+        <li>No puede ser solo números.</li>
+        <li>No puede ser una contraseña muy común.</li>
+        <li>No puede parecerse a tu documento o nombre.</li>
+      </ul>
+
+      <button type="submit" class="btn-submit">GUARDAR CONTRASEÑA</button>
+    </form>
+  {% else %}
+    <h2 class="form-title">Enlace no válido</h2>
+    <p class="form-subtitle">No pudimos verificar tu solicitud</p>
+
+    <div class="form-error" role="alert">
+      El enlace ya se usó, venció o está incompleto. Por seguridad, cada enlace
+      sirve una sola vez y por tiempo limitado.
+    </div>
+
+    <a class="btn-submit btn-enlace" href="{% url 'recuperar_password' %}">SOLICITAR UN NUEVO ENLACE</a>
+    <a class="link-volver" href="{% url 'login' %}">← Volver al inicio de sesión</a>
+  {% endif %}
+{% endblock %}

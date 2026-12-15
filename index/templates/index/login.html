@@ -6,7 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>AM&M Montacargas S.A.S – Login</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700&display=swap"/>
-  <link rel="stylesheet" href="{% static 'css/login.css' %}">
+  {# ?v= obliga al navegador a bajar el CSS nuevo; súbelo cuando cambie login.css #}
+  <link rel="stylesheet" href="{% static 'css/login.css' %}?v=3">
   
 
 
@@ -74,7 +75,8 @@
 
       {% if messages %}
         {% for msg in messages %}
-          <div class="form-error">{{ msg }}</div>
+          {# Verde para avisos de éxito (p. ej. "contraseña actualizada"), rojo para errores #}
+          <div class="{% if msg.tags == 'success' %}form-ok{% else %}form-error{% endif %}">{{ msg }}</div>
         {% endfor %}
       {% endif %}
 
@@ -103,6 +105,10 @@
               <circle cx="12" cy="12" r="3"/>
             </svg>
           </button>
+        </div>
+
+        <div class="olvido-wrap">
+          <a class="link-olvido" href="{% url 'recuperar_password' %}">¿Olvidaste tu contraseña?</a>
         </div>
 
         <button type="submit" class="btn-submit">INGRESAR</button>
