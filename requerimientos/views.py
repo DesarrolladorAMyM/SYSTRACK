@@ -55,7 +55,7 @@ FECHA_INICIO_PENDIENTES_CALIFICAR = datetime.date(2026, 7, 1)
 CATEGORIA_SOPORTE_EXTERNO = 'soporte tecnico externo'
 
 # Subcategorías (dentro de esa categoría) que exigen aprobación del jefe de área.
-SUBCATEGORIAS_REQUIEREN_APROBACION = ['compras']
+SUBCATEGORIAS_REQUIEREN_APROBACION = ['compras', 'solicitud de equipo']
 
 # Técnico asignado por defecto según la categoría del requerimiento.
 # Se indexa por IdCategoria (no por la descripción) porque los nombres se
@@ -77,7 +77,7 @@ TECNICO_POR_DEFECTO_POR_CATEGORIA = {
     #  IdCategoria: IdUsuario (mv_Usuarios)
     36: 185,   # Soporte tecnico Interno                     -> ARBOLEDA GODOY BRAYAN DAVID
     37: 185,   # Soporte tecnico Externo                     -> ARBOLEDA GODOY BRAYAN DAVID
-    38:  62,   # Desarrollo y Soporte aplicaciones internas  -> GALEANO DUQUE DUVER ANDRES
+    38:  246,   # Desarrollo y Soporte aplicaciones internas  -> GALEANO DUQUE DUVER ANDRES //JESUS ALBERTO GONZALEZ
 }
 
 # TipoUsuario que el sistema considera técnico — mismo criterio que usa el
@@ -815,8 +815,12 @@ def _enviar_correo_aprobacion(request, req, area):
     link_rechazar = f"{base_url}{PREFIJO_APP}/requerimiento/api/rechazar/{req.TokenAprobacion}/"
 
     asunto = f"Aprobación requerida — Requerimiento {req.codigo()}"
+    # Nombre real de la subcategoría (Compras / Solicitud de equipo) para el texto del correo.
+    sub_correo = SubCategoria.objects.using(DB).filter(IdSubCategoria=req.IdSubCategoria).first()
+    subcategoria_correo = (sub_correo.Descripcion if sub_correo else '').strip().capitalize() or 'Soporte técnico externo'
     cuerpo_html = render_to_string('requerimientos/correo_aprobacion.html', {
         'req': req, 'area': area, 'link_aprobar': link_aprobar, 'link_rechazar': link_rechazar,
+        'subcategoria': subcategoria_correo,
     })
 
     try:
